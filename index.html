@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <!-- Chart.js CDN 引入 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Marked.js CDN 引入 -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <meta charset="UTF-8">
+  <title>BMI 计算器</title>
+  <style>
+    body {
+      background-color: #FAEBD7; /* 淡米色 */
+      margin: 0;
+      padding: 0;
+      font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      min-height: 100vh;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      width: 100vw;
+      padding-top: 40px;
+      box-sizing: border-box;
+    }
+    h1 {
+      color: #333;
+      margin-bottom: 48px;
+      font-size: 2.2em;
+      font-weight: bold;
+    }
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-bottom: 32px;
+      width: 260px;
+    }
+    .input-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .input-row label {
+      font-size: 1em;
+      color: #555;
+    }
+    .input-row input {
+      width: 100px;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+      font-size: 1em;
+      box-sizing: border-box;
+    }
+    .start-btn {
+      background-color: #f5c77f;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 16px 40px;
+      font-size: 1.2em;
+      cursor: pointer;
+      transition: background 0.2s;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+      margin-bottom: 18px;
+    }
+    .start-btn:hover {
+      background-color: #eab75a;
+    }
+    /* 美化AI结果区域 */
+    .result {
+      margin-top: 8px;
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 3px 16px rgba(90,160,190,0.06), 0 0.5px 1.5px rgba(35,96,150,0.04);
+      padding: 28px 32px;
+      min-width: 220px;
+      min-height: 60px;
+      max-width: 440px;
+      text-align: left;
+      transition: box-shadow 0.18s;
+      font-size: 1.09em;
+      color: #23425C;
+      line-height: 1.9;
+      box-sizing: border-box;
+      margin-bottom: 8px;
+      word-break: break-word;
+    }
+    .result.prose {
+      font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    }
+    .result.prose h3,
+    .result.prose h4 {
+      color: #2773B9;  /* 医疗蓝 */
+      margin-top: 1.3em;
+      margin-bottom: 0.6em;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+    }
+    .result.prose h3 {
+      font-size: 1.3em;
+      border-left: 3px solid #86bdf4;
+      padding-left: 8px;
+      background: linear-gradient(90deg,#e6f3f9 70%,rgba(255,255,255,0.6));
+      border-radius: 5px;
+    }
+    .result.prose h4 {
+      font-size: 1.14em;
+      border-left: 3px solid #a0dbe9;
+      padding-left: 7px;
+      background: linear-gradient(90deg,#f0f6f8 50%,rgba(255,255,255,0.3));
+      border-radius: 4px;
+    }
+    .result.prose ul,
+    .result.prose ol {
+      margin-left: 1.5em;
+      padding-left: 1em;
+      margin-bottom: 1.25em;
+    }
+    .result.prose ul {
+      list-style-type: disc;
+      list-style-position: inside;
+    }
+    .result.prose ol {
+      list-style-type: decimal;
+      list-style-position: inside;
+    }
+    .result.prose li {
+      margin-bottom: 0.5em;
+      line-height: 1.8;
+    }
+    .result.prose strong,
+    .result.prose b {
+      background: linear-gradient(90deg,#def3fa 60%, #fff 100%);
+      color: #165c7f;
+      font-weight: bold;
+      border-radius: 3px;
+      padding: 2px 6px;
+      margin: 0 2px;
+      font-size: 1.06em;
+      box-decoration-break: clone;
+    }
+    .result.prose em {
+      color: #2773B9;
+      font-style: italic;
+    }
+    .result.prose p {
+      margin-bottom: 1.15em;
+      margin-top: 0.45em;
+    }
+    /* 兼容小屏幕 */
+    @media (max-width: 600px) {
+      .result {
+        max-width: 98vw;
+        padding: 14px 8vw 14px 5vw;
+        min-width: unset;
+        font-size: 1em;
+      }
+    }
+
+    .chart-container {
+      width: 320px;
+      max-width: 98vw;
+      margin: 0 auto 18px auto;
+      /* 让图表和历史宽度统一 */
+      background: #fffdfa;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px 0 rgba(185,146,91,0.13);
+      padding: 12px 10px 22px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #bmiChart {
+      width: 100% !important;
+      max-width: 296px;
+      height: 184px !important;
+      display: block;
+    }
+    .history-title-row {
+      display: flex;
+      align-items: center;
+      width: 300px;
+      margin: 36px 0 16px 0;
+      justify-content: space-between;
+    }
+    .history-title {
+      font-size: 1.18em;
+      color: #664522;
+      font-weight: bold;
+      text-align: left;
+      letter-spacing: 1px;
+    }
+    .clear-history-btn {
+      margin-left: 18px;
+      padding: 6px 20px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.99em;
+      cursor: pointer;
+      background: #e9795a;
+      color: #fff;
+      font-weight: bold;
+      transition: background 0.18s, color 0.16s;
+      box-shadow: 0 2px 9px rgba(200, 70, 45, 0.08);
+      outline: none;
+      letter-spacing: 1px;
+    }
+    .clear-history-btn:hover, .clear-history-btn:focus {
+      background: #c02714;
+      color: #fff3ea;
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: center;
+      width: 100%;
+      max-width: 320px;
+      margin-bottom: 60px;
+    }
+    .history-card {
+      background: #fffdfa;
+      border-radius: 12px;
+      box-shadow: 0 2px 18px 0 rgba(185,146,91,0.12);
+      border: 1px solid #f4e0bf;
+      padding: 15px 20px 13px 20px;
+      min-width: 220px;
+      width: 100%;
+      max-width: 300px;
+      box-sizing: border-box;
+
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: box-shadow 0.18s;
+    }
+    .history-card:hover {
+      box-shadow: 0 4px 24px 0 rgba(169, 128, 50, 0.18);
+    }
+    .history-date {
+      font-size: 0.96em;
+      color: #caaa72;
+      margin-bottom: 2px;
+      font-family: "Menlo", "monospace";
+      letter-spacing: 0.5px;
+    }
+    .history-bmi {
+      font-size: 1.18em;
+      font-weight: bold;
+      color: #b27818;
+      margin-bottom: 2px;
+    }
+    .history-suggestion {
+      font-size: 0.97em;
+      color: #807140;
+      line-height: 1.33;
+    }
+    /* 清除历史按钮在移动端下适应 */
+    @media (max-width: 600px) {
+      .container {
+        padding-top: 10px;
+      }
+      .chart-container {
+        max-width: 99vw;
+        width: 98vw;
+        padding-left: 0; padding-right: 0;
+      }
+      .history-title-row, .history-title, .history-list { width: 98vw; max-width: 99vw;}
+      .history-card { max-width: 98vw !important; min-width: unset;}
+      .history-title-row { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>BMI 计算器</h1>
+    <div class="input-group">
+      <div class="input-row">
+        <label for="height">身高 (cm):</label>
+        <input type="number" id="height" min="50" max="270" step="0.1" placeholder="请输入身高">
+      </div>
+      <div class="input-row">
+        <label for="weight">体重 (kg):</label>
+        <input type="number" id="weight" min="10" max="300" step="0.1" placeholder="请输入体重">
+      </div>
+      <div class="input-row">
+        <label for="age">年龄 (岁):</label>
+        <input type="number" id="age" min="1" max="120" step="1" placeholder="请输入年龄">
+      </div>
+    </div>
+    <button class="start-btn" id="calc-btn">计算 BMI</button>
+    <div class="result prose" id="result"></div>
+    <!-- Chart.js 仪表盘区域: 新增 -->
+    <div class="chart-container">
+      <canvas id="bmiChart"></canvas>
+    </div>
+    <div class="history-title-row">
+      <div class="history-title">历史诊断记录</div>
+      <button class="clear-history-btn" id="clear-history-btn" title="清空历史记录">清除历史</button>
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+  <script>
+    // 辅助：格式化日期 yyyy-MM-dd HH:mm:ss
+    function formatDate(d) {
+      const pad = n => n < 10 ? '0' + n : n;
+      return d.getFullYear() + '-' +
+             pad(d.getMonth() + 1) + '-' +
+             pad(d.getDate()) + ' ' +
+             pad(d.getHours()) + ':' +
+             pad(d.getMinutes()) + ':' +
+             pad(d.getSeconds());
+    }
+
+    // 读取历史记录
+    function loadHistory() {
+      let history = [];
+      try {
+        history = JSON.parse(localStorage.getItem('bmi-history')) || [];
+      } catch (e) { history = []; }
+      return history;
+    }
+    // 保存历史记录
+    function saveHistory(newRecord) {
+      let history = loadHistory();
+      history.unshift(newRecord); // 最新在最前面
+      localStorage.setItem('bmi-history', JSON.stringify(history));
+    }
+
+    // 清除历史记录
+    function clearHistory() {
+      localStorage.removeItem('bmi-history');
+    }
+
+    // 渲染历史记录
+    function renderHistory(history) {
+      const historyList = document.getElementById('history-list');
+      historyList.innerHTML = '';
+      if (!history.length) {
+        historyList.innerHTML = '<div style="color:#d1b788;font-size:0.97em;margin-top:25px;">暂无历史记录。</div>';
+        return;
+      }
+      history.forEach(rec => {
+        const card = document.createElement('div');
+        card.className = 'history-card';
+        card.innerHTML = `
+          <div class="history-date">${rec.date}</div>
+          <div class="history-bmi">BMI: <b>${rec.bmi}</b></div>
+          <div class="history-suggestion">${rec.suggestion}</div>
+        `;
+        historyList.appendChild(card);
+      });
+    }
+
+    // 渲染BMI折线图
+    let bmiChartInstance = null;
+    function renderChart() {
+      const ctx = document.getElementById('bmiChart').getContext('2d');
+      let history = loadHistory();
+      // reverse，确保按时间正序
+      let ordered = history.slice().reverse();
+      const labels = ordered.map(item => item.date.split(' ')[0].slice(5)); // 提取 MM-DD
+      const data = ordered.map(item => Number(item.bmi));
+
+      // 销毁上一个实例，避免重复
+      if (bmiChartInstance) {
+        bmiChartInstance.destroy();
+        bmiChartInstance = null;
+      }
+
+      // 若历史为空，画空图
+      bmiChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'BMI 变化走势',
+            data: data,
+            borderColor: '#b27818',
+            backgroundColor: 'rgba(245,199,127,0.15)',
+            fill: true,
+            tension: 0.45,
+            pointBackgroundColor: '#eab75a',
+            pointBorderColor: '#b27818',
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          aspectRatio: 296/184,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              title: { display: false },
+              stacked: false,
+              ticks: {
+                color: '#cc9026',
+                font: { size: 12 }
+              },
+              grid: {
+                color: '#f0e2d4', drawBorder: true
+              }
+            },
+            y: {
+              title: { display: false },
+              stacked: false,
+              ticks: { color: '#cc9026', font: { size: 12 }, beginAtZero: false },
+              grid: {
+                color: '#f0e2d4', drawBorder: true
+              },
+              suggestedMin: 13,
+              suggestedMax: 35
+            }
+          },
+          animation: { duration: 680, easing: 'easeOutCubic' },
+          elements: {
+            line: { borderJoinStyle: 'round' }
+          }
+        }
+      });
+    }
+
+    // 页面加载时显示历史和折线图
+    document.addEventListener('DOMContentLoaded', function() {
+      renderHistory(loadHistory());
+      renderChart();
+    });
+
+    document.getElementById('calc-btn').addEventListener('click', async function () {
+      const height = parseFloat(document.getElementById('height').value);
+      const weight = parseFloat(document.getElementById('weight').value);
+      const age = parseInt(document.getElementById('age').value, 10);
+      const resultDiv = document.getElementById('result');
+      const btn = document.getElementById('calc-btn');
+
+      if (!height || !weight || !age || height <= 0 || weight <= 0 || age <= 0) {
+        resultDiv.className = 'result prose';
+        resultDiv.textContent = "请输入有效的身高、体重和年龄数值。";
+        return;
+      }
+
+      const heightM = height / 100;
+      const bmi = weight / (heightM * heightM);
+      const bmiStr = bmi.toFixed(2);
+
+      // 设置加载状态
+      btn.textContent = '专家会诊中...';
+      btn.disabled = true;
+      resultDiv.className = 'result prose';
+      resultDiv.textContent = "正在为您智能分析，请稍候...";
+
+      try {
+        const resp = await fetch('http://localhost:3000/ask-doctor', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ age, bmi: bmiStr })
+        });
+
+        if (!resp.ok) {
+          throw new Error('网络错误或服务端错误');
+        }
+
+        const data = await resp.json();
+
+        if (!data.success) {
+          throw new Error(data.message || 'AI 诊断失败');
+        }
+
+        // 使用 marked.parse 转为 HTML 后渲染
+        let markdownHtml = marked.parse(data.data);
+        resultDiv.className = 'result prose';
+        resultDiv.innerHTML = `
+          <div style="margin-bottom: 0.8em;">您的 BMI 指数为 <strong>${bmiStr}</strong>。</div>
+          ${markdownHtml}
+        `;
+
+        // 保存到历史
+        const nowStr = formatDate(new Date());
+        const newRecord = {
+          date: nowStr,
+          bmi: bmiStr,
+          suggestion: data.data
+        };
+        saveHistory(newRecord);
+        renderHistory(loadHistory());
+        renderChart(); // 联动刷新图表
+      } catch (err) {
+        resultDiv.className = 'result prose';
+        resultDiv.textContent = '诊断失败：' + err.message;
+      } finally {
+        btn.textContent = '计算 BMI';
+        btn.disabled = false;
+      }
+    });
+
+    // 清除历史按钮事件
+    document.getElementById('clear-history-btn').addEventListener('click', function () {
+      if (window.confirm('确定要清空历史记录吗？')) {
+        clearHistory();
+        renderHistory([]);
+        renderChart(); // 联动刷新图表
+      }
+    });
+  </script>
+</body>
+</html>
