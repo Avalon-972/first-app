@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <!-- Chart.js CDN 引入 -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- Marked.js CDN 引入 -->
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BMI 计算器</title>
+  <!-- Chart.js CDN 引入 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+  <!-- Marked.js CDN 引入 -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
   <style>
     body {
       background-color: #FAEBD7; /* 淡米色 */
@@ -310,6 +311,40 @@
     <div class="history-list" id="history-list"></div>
   </div>
   <script>
+    // 常量定义
+    const STORAGE_KEY = 'bmi-history';
+    const API_ENDPOINT = 'https://ageing-doctor.onrender.com/ask-doctor';
+    const MIN_HEIGHT = 50;
+    const MAX_HEIGHT = 270;
+    const MIN_WEIGHT = 10;
+    const MAX_WEIGHT = 300;
+    const MIN_AGE = 1;
+    const MAX_AGE = 120;
+
+    // 缓存 DOM 元素
+    const elements = {
+      height: null,
+      weight: null,
+      age: null,
+      calcBtn: null,
+      resultDiv: null,
+      historyList: null,
+      clearHistoryBtn: null,
+      chartCanvas: null
+    };
+
+    // 初始化 DOM 元素缓存
+    function initElements() {
+      elements.height = document.getElementById('height');
+      elements.weight = document.getElementById('weight');
+      elements.age = document.getElementById('age');
+      elements.calcBtn = document.getElementById('calc-btn');
+      elements.resultDiv = document.getElementById('result');
+      elements.historyList = document.getElementById('history-list');
+      elements.clearHistoryBtn = document.getElementById('clear-history-btn');
+      elements.chartCanvas = document.getElementById('bmiChart');
+    }
+
     // 辅助：格式化日期 yyyy-MM-dd HH:mm:ss
     function formatDate(d) {
       const pad = n => n < 10 ? '0' + n : n;
@@ -323,51 +358,68 @@
 
     // 读取历史记录
     function loadHistory() {
-      let history = [];
       try {
-        history = JSON.parse(localStorage.getItem('bmi-history')) || [];
-      } catch (e) { history = []; }
-      return history;
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch (e) {
+        console.error('读取历史记录失败:', e);
+        return [];
+      }
     }
+
     // 保存历史记录
     function saveHistory(newRecord) {
-      let history = loadHistory();
-      history.unshift(newRecord); // 最新在最前面
-      localStorage.setItem('bmi-history', JSON.stringify(history));
+      try {
+        const history = loadHistory();
+        history.unshift(newRecord); // 最新在最前面
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+      } catch (e) {
+        console.error('保存历史记录失败:', e);
+      }
     }
 
     // 清除历史记录
     function clearHistory() {
-      localStorage.removeItem('bmi-history');
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (e) {
+        console.error('清除历史记录失败:', e);
+      }
     }
 
     // 渲染历史记录
     function renderHistory(history) {
-      const historyList = document.getElementById('history-list');
-      historyList.innerHTML = '';
+      if (!elements.historyList) return;
+      
+      elements.historyList.innerHTML = '';
       if (!history.length) {
-        historyList.innerHTML = '<div style="color:#d1b788;font-size:0.97em;margin-top:25px;">暂无历史记录。</div>';
+        elements.historyList.innerHTML = '<div style="color:#d1b788;font-size:0.97em;margin-top:25px;">暂无历史记录。</div>';
         return;
       }
       history.forEach(rec => {
         const card = document.createElement('div');
         card.className = 'history-card';
+        // 使用 textContent 避免 XSS，但这里需要显示 HTML，所以使用转义
+        const date = rec.date.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const bmi = rec.bmi.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const suggestion = rec.suggestion.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         card.innerHTML = `
-          <div class="history-date">${rec.date}</div>
-          <div class="history-bmi">BMI: <b>${rec.bmi}</b></div>
-          <div class="history-suggestion">${rec.suggestion}</div>
+          <div class="history-date">${date}</div>
+          <div class="history-bmi">BMI: <b>${bmi}</b></div>
+          <div class="history-suggestion">${suggestion}</div>
         `;
-        historyList.appendChild(card);
+        elements.historyList.appendChild(card);
       });
     }
 
     // 渲染BMI折线图
     let bmiChartInstance = null;
     function renderChart() {
-      const ctx = document.getElementById('bmiChart').getContext('2d');
-      let history = loadHistory();
+      if (!elements.chartCanvas) return;
+      
+      const ctx = elements.chartCanvas.getContext('2d');
+      const history = loadHistory();
       // reverse，确保按时间正序
-      let ordered = history.slice().reverse();
+      const ordered = history.slice().reverse();
       const labels = ordered.map(item => item.date.split(' ')[0].slice(5)); // 提取 MM-DD
       const data = ordered.map(item => Number(item.bmi));
 
@@ -433,37 +485,73 @@
       });
     }
 
+    // 输入验证
+    function validateInputs() {
+      const height = parseFloat(elements.height.value);
+      const weight = parseFloat(elements.weight.value);
+      const age = parseInt(elements.age.value, 10);
+
+      if (!height || !weight || !age || isNaN(height) || isNaN(weight) || isNaN(age)) {
+        return { valid: false, message: "请输入有效的身高、体重和年龄数值。" };
+      }
+
+      if (height < MIN_HEIGHT || height > MAX_HEIGHT) {
+        return { valid: false, message: `身高应在 ${MIN_HEIGHT}-${MAX_HEIGHT} cm 之间。` };
+      }
+
+      if (weight < MIN_WEIGHT || weight > MAX_WEIGHT) {
+        return { valid: false, message: `体重应在 ${MIN_WEIGHT}-${MAX_WEIGHT} kg 之间。` };
+      }
+
+      if (age < MIN_AGE || age > MAX_AGE) {
+        return { valid: false, message: `年龄应在 ${MIN_AGE}-${MAX_AGE} 岁之间。` };
+      }
+
+      return { valid: true, height, weight, age };
+    }
+
     // 页面加载时显示历史和折线图
     document.addEventListener('DOMContentLoaded', function() {
+      initElements();
       renderHistory(loadHistory());
       renderChart();
+
+      // 支持 Enter 键提交
+      [elements.height, elements.weight, elements.age].forEach(input => {
+        if (input) {
+          input.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && elements.calcBtn) {
+              elements.calcBtn.click();
+            }
+          });
+        }
+      });
     });
 
+    // 计算按钮事件监听
     document.getElementById('calc-btn').addEventListener('click', async function () {
-      const height = parseFloat(document.getElementById('height').value);
-      const weight = parseFloat(document.getElementById('weight').value);
-      const age = parseInt(document.getElementById('age').value, 10);
-      const resultDiv = document.getElementById('result');
-      const btn = document.getElementById('calc-btn');
-
-      if (!height || !weight || !age || height <= 0 || weight <= 0 || age <= 0) {
-        resultDiv.className = 'result prose';
-        resultDiv.textContent = "请输入有效的身高、体重和年龄数值。";
+      const validation = validateInputs();
+      
+      if (!validation.valid) {
+        elements.resultDiv.className = 'result prose';
+        elements.resultDiv.textContent = validation.message;
         return;
       }
+
+      const { height, weight, age } = validation;
 
       const heightM = height / 100;
       const bmi = weight / (heightM * heightM);
       const bmiStr = bmi.toFixed(2);
 
       // 设置加载状态
-      btn.textContent = '专家会诊中...';
-      btn.disabled = true;
-      resultDiv.className = 'result prose';
-      resultDiv.textContent = "正在为您智能分析，请稍候...";
+      elements.calcBtn.textContent = '专家会诊中...';
+      elements.calcBtn.disabled = true;
+      elements.resultDiv.className = 'result prose';
+      elements.resultDiv.textContent = "正在为您智能分析，请稍候...";
 
       try {
-        const resp = await fetch('http://localhost:3000/ask-doctor', {
+        const resp = await fetch(API_ENDPOINT, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
@@ -472,7 +560,7 @@
         });
 
         if (!resp.ok) {
-          throw new Error('网络错误或服务端错误');
+          throw new Error(`网络错误或服务端错误 (状态码: ${resp.status})`);
         }
 
         const data = await resp.json();
@@ -482,9 +570,9 @@
         }
 
         // 使用 marked.parse 转为 HTML 后渲染
-        let markdownHtml = marked.parse(data.data);
-        resultDiv.className = 'result prose';
-        resultDiv.innerHTML = `
+        const markdownHtml = marked.parse(data.data);
+        elements.resultDiv.className = 'result prose';
+        elements.resultDiv.innerHTML = `
           <div style="margin-bottom: 0.8em;">您的 BMI 指数为 <strong>${bmiStr}</strong>。</div>
           ${markdownHtml}
         `;
@@ -500,11 +588,12 @@
         renderHistory(loadHistory());
         renderChart(); // 联动刷新图表
       } catch (err) {
-        resultDiv.className = 'result prose';
-        resultDiv.textContent = '诊断失败：' + err.message;
+        console.error('计算 BMI 失败:', err);
+        elements.resultDiv.className = 'result prose';
+        elements.resultDiv.textContent = '诊断失败：' + err.message;
       } finally {
-        btn.textContent = '计算 BMI';
-        btn.disabled = false;
+        elements.calcBtn.textContent = '计算 BMI';
+        elements.calcBtn.disabled = false;
       }
     });
 
